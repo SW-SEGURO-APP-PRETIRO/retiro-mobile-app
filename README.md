@@ -75,6 +75,8 @@ Esta estructura es un punto de partida, no código ni una decisión ya implement
 - [Requisitos funcionales y de seguridad](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-backend-api/blob/main/docs/system-requirements.md): reglas de autorización, retiro, evidencia y notificaciones aplicables al cliente.
 - [Arquitectura e integración](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-backend-api/blob/main/docs/microservices-architecture.md): stack móvil y responsabilidades (secciones 2 y 6), flujo objetivo de retiro (sección 4.5) e integración (sección 4.1).
 - [Contrato JWT](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-backend-api/blob/main/contracts/jwt.md): contrato objetivo de autenticación de microservicios; no asumir que ya reemplaza las sesiones del monolito.
+- [Plan de épicas e issues móvil](docs/epics-and-issues-roadmap.md): pantallas, entregables, responsable y etiquetas propuestos para este repositorio.
+- [Coordinación común de Projects e integración](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-backend-api/blob/main/docs/project-coordination.md): tablero y dependencias compartidos por backend, web y móvil.
 
 ## Integración con backend
 
