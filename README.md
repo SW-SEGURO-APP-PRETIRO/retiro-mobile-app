@@ -1,16 +1,16 @@
 # retiro-mobile-app
 
-Aplicación móvil operativa de Retiro Escolar Seguro. Este repositorio contiene únicamente el cliente móvil; las reglas de negocio, autenticación, APIs y datos pertenecen a [`retiro-backend-api`](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-backend-api).
+Cliente móvil planeado de Retiro Escolar Seguro. Este repositorio contendrá la aplicación Flutter; las reglas de negocio, autenticación, APIs y datos pertenecen a [`retiro-backend-api`](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-backend-api).
 
 ## Alcance
 
-- Usuarios: Padres y Guardias; las pantallas y acciones disponibles dependen del rol y de las APIs autorizadas por backend.
+- Usuarios previstos: `PADRE`, `GUARDIA` y `CUIDADOR_FIJO`; las pantallas y acciones disponibles dependen del rol y de las APIs autorizadas por backend. El `CUIDADOR_TEMPORAL` no tiene cuenta ni inicia sesión en la app.
 - Plataforma prevista: Flutter (Dart), con escaneo QR para el flujo de retiro del Guardia.
-- Flujos de Padres, autorización y consulta solo deben conectarse cuando sus endpoints estén publicados. No replicar reglas de negocio en el cliente.
+- Los flujos de `PADRE`, `GUARDIA` y `CUIDADOR_FIJO` solo deben conectarse cuando sus endpoints estén publicados. No replicar reglas de negocio en el cliente.
 
 ## Estado
 
-Al revisar la rama `main` el 10 de diciembre de 2026, este repositorio solo contenía este README: la aplicación Flutter todavía no estaba creada. El issue de implementación es [#1](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-mobile-app/issues/1). Los pasos de desarrollo y build de abajo describen el trabajo previsto, no comandos ya disponibles en este repositorio.
+La rama `main` contiene documentación de planificación, pero todavía no tiene código Flutter. El issue padre [#1](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-mobile-app/issues/1) y el [roadmap móvil](docs/epics-and-issues-roadmap.md) contemplan a Padres, Guardias y Cuidadores Fijos. Los pasos de desarrollo y build de abajo describen el trabajo previsto, no comandos ya disponibles en este repositorio.
 
 ## Preparar el proyecto local
 
@@ -90,7 +90,7 @@ App Flutter ── HTTPS/WSS ──> Caddy / API Gateway
 - El monolito backend existente usa sesiones Django; JWT RS256 corresponde a la arquitectura de microservicios. Usar el flujo disponible y seguir el contrato [`JWT`](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-backend-api/blob/main/contracts/jwt.md) cuando `ms-auth` esté implementado.
 - Enviar access tokens y renovar sesión solo según el contrato vigente. No guardar tokens de forma insegura, imprimirlos en logs ni incluirlos en URLs. Usar WSS solo en las rutas documentadas.
 - La app se conecta al Gateway público/local, nunca directamente a SQL Server, Redis, RabbitMQ ni servicios internos.
-- El contrato JWT actual describe token WSS en query string, en conflicto con la regla de no enviar tokens en URLs. Esperar una decisión documentada de backend y clientes antes de implementar ese handshake.
+- El endpoint WSS transitorio de `ms-notificaciones` autentica con el primer mensaje JSON (`{"evento":"auth","access_token":"..."}`), nunca con un token en URL. El servicio responde `auth.ok` tras validar; cierra con `4001` si la autenticación falla o vence el plazo de 5 segundos. Consultar el [contrato JWT](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-backend-api/blob/main/contracts/jwt.md); integrar solo cuando la ruta esté publicada.
 
 ## Responsabilidades del cliente
 
@@ -101,7 +101,7 @@ App Flutter ── HTTPS/WSS ──> Caddy / API Gateway
 
 ## Flujo de trabajo
 
-1. Tomar como alcance el [issue #1](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-mobile-app/issues/1): aplicación Flutter para Padres y Guardias.
+1. Tomar como alcance el [issue #1](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-mobile-app/issues/1) y el roadmap local: Padre, Guardia y Cuidador Fijo; el Cuidador Temporal no tiene cuenta ni inicia sesión.
 2. Coordinar con backend los contratos publicados de autenticación, permisos, autorizaciones, QR y notificaciones.
 3. Implementar navegación por rol, estados de red/carga/error y expiración de sesión. El backend sigue siendo quien autoriza las operaciones.
 4. Para Guardia, enviar el QR y reflejar éxito solo después de la confirmación del servidor; tratar inválido, expirado, consumido y desconexión. Para Padre, mostrar solo información permitida y evitar datos sensibles en notificaciones visibles en pantalla bloqueada.
