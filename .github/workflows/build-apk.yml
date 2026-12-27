@@ -1,0 +1,182 @@
+# Revisa cada PR y cada fusión en main (APP-5.3, #18). README.md explica cada job.
+# calidad y apk se saltan hasta que el repositorio tenga el proyecto Flutter.
+# Falta la firma de release con secretos de GitHub Environments.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Un commit nuevo en la PR cancela la revisión del anterior.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+# Al cambiar de versión, cambia también la suma. Las dos salen de
+# https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json
+env:
+  FLUTTER_VERSION: "3.50.4"
+  FLUTTER_SHA256: 42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468
+
+jobs:
+  # Decide si ya hay una app que revisar.
+  detectar:
+    name: detectar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.app.outputs.app }}
+    steps:
+      - name: descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # También mira la base: borrar o mover el proyecto no debe apagar las revisiones.
+      - name: buscar el proyecto Flutter
+        id: app
+        run: |
+          archivos=$(git ls-tree -r --name-only HEAD; git ls-tree -r --name-only HEAD^1)
+          if grep -qE '(^|/)pubspec\.yaml$|\.dart$' <<< "$archivos"; then app=true; else app=false; fi
+          echo "app=$app" | tee -a "$GITHUB_OUTPUT"
+
+  # Que el código esté ordenado, no tenga errores y pase sus pruebas.
+  calidad:
+    name: calidad
+    needs: detectar
+    if: needs.detectar.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: preparar Flutter
+        run: bash .github/scripts/flutter.sh
+
+      - name: instalar
+        run: |
+          flutter pub get --enforce-lockfile || {
+            echo "::error::Sube pubspec.yaml y pubspec.lock en la raíz, generados con Flutter $FLUTTER_VERSION."
+            exit 1
+          }
+
+      - name: formato
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: flutter analyze
+        if: ${{ !cancelled() }}
+        run: flutter analyze
+
+      - name: flutter test
+        if: ${{ !cancelled() }}
+        run: flutter test
+
+  # Que la app se pueda empaquetar para Android. Este APK es de prueba, no el que se publica.
+  apk:
+    name: apk
+    needs: detectar
+    if: needs.detectar.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: preparar Flutter
+        run: bash .github/scripts/flutter.sh
+
+      - name: instalar
+        run: flutter pub get --enforce-lockfile
+
+      - name: flutter build apk
+        run: flutter build apk --release
+
+      - name: guardar el APK de prueba 7 días
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-de-prueba
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  # Que nadie suba claves ni la firma de la app.
+  secretos:
+    name: secretos
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # En una PR, HEAD es la fusión de prueba; en un push pueden llegar varios commits.
+      - name: gitleaks sobre los commits nuevos
+        env:
+          RANGO: ${{ github.event_name == 'push' && format('{0}..{1}', github.event.before, github.sha) || 'HEAD^1..HEAD' }}
+        run: bash .github/scripts/gitleaks.sh git . --log-opts="$RANGO"
+
+      # Con el keystore, otra persona podría publicar una app falsa como si fuera la nuestra.
+      - name: sin keystores ni llaves
+        run: |
+          if git ls-files | grep -E '\.(jks|keystore|p12|pfx|pem|key)$|(^|/)key\.properties$|(^|/)\.env($|\.)' | grep -vE '(^|/)\.env\.example$'; then
+            echo "::error::Estos archivos no se suben: quítalos del repositorio y cambia las claves que tengan."
+            exit 1
+          fi
+
+  # Que una PR no agregue librerías con fallos graves conocidos.
+  dependencias:
+    name: dependencias
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: comparar las librerías con main
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  # Resume los demás: es el check que debe exigir la regla de main.
+  resultado:
+    name: resultado
+    if: always()
+    needs: [detectar, calidad, apk, secretos, dependencias]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # calidad y apk solo se pueden saltar si no hay app; dependencias, fuera de una PR.
+      - name: resumen
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENTO: ${{ github.event_name }}
+        run: |
+          malos=$(jq -r --arg evento "$EVENTO" '
+            .detectar.outputs.app as $app
+            | to_entries[]
+            | select(.value.result != "success")
+            | select((.value.result == "skipped" and (
+                ((.key == "calidad" or .key == "apk") and $app == "false")
+                or (.key == "dependencias" and $evento != "pull_request"))) | not)
+            | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          if [ -n "$malos" ]; then
+            echo "$malos"
+            echo "::error::No se puede fusionar: revisa los jobs en rojo."
+            exit 1
+          fi
+          echo "Todo en orden."

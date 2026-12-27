@@ -110,7 +110,24 @@ App Flutter ── HTTPS/WSS ──> Caddy / API Gateway
 
 ## Validación y publicación
 
-Antes del PR, ejecutar `flutter analyze` y `flutter test`; compilar la plataforma acordada. El workflow de GitHub Actions aún debe configurarse. Firma y publicación de releases son pasos separados, protegidos por ambientes y secretos; nunca subir keystores, certificados ni tokens.
+Antes del PR, ejecutar `flutter analyze` y `flutter test`; compilar la plataforma acordada. Firma y publicación de releases son pasos separados, protegidos por ambientes y secretos; nunca subir keystores, certificados ni tokens.
+
+### Revisión automática (CI)
+
+`.github/workflows/build-apk.yml` corre en cada PR y en cada fusión en `main`.
+
+| Job | Para qué sirve | Qué ejecuta |
+|---|---|---|
+| `detectar` | Saber si ya hay una app que revisar | Busca `pubspec.yaml` o archivos `.dart` |
+| `calidad` | Que el código esté ordenado, sin errores y pase sus pruebas | `dart format`, `flutter analyze` y `flutter test` |
+| `apk` | Que la app se pueda empaquetar para Android | `flutter build apk --release`; el APK se descarga durante 7 días |
+| `secretos` | Que nadie suba claves ni la firma de la app | `gitleaks` y rechazo de keystores, llaves y `.env` |
+| `dependencias` | Que una PR no agregue librerías con fallos graves | `dependency-review`, solo en PR |
+| `resultado` | Un solo ✅ o ❌ | Falla si otro job falló, se canceló o se saltó sin motivo |
+
+`calidad` y `apk` se saltan hasta que exista el proyecto Flutter y se activan solos cuando llegue. El proyecto va en la raíz, con `pubspec.lock` incluido. Usa la misma versión de Flutter que el workflow, o cambia allí `FLUTTER_VERSION` y `FLUTTER_SHA256`. Antes de subir, ejecuta `dart format lib test`.
+
+El APK del CI es solo para probar: no usa la firma de publicación. Esa firma, con secretos de GitHub Environments, sigue pendiente en el [#18](https://github.com/SW-SEGURO-APP-PRETIRO/retiro-mobile-app/issues/18).
 
 ## Repositorios relacionados
 
