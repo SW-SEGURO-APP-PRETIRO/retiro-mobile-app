@@ -1,0 +1,4 @@
+{
+  "APP_ENV": "staging",
+  "GATEWAY_URL": "https://staging.example.invalid"
+}

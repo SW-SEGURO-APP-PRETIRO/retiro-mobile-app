@@ -1,0 +1,4 @@
+{
+  "APP_ENV": "local",
+  "GATEWAY_URL": "https://localhost:8443"
+}

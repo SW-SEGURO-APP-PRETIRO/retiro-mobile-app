@@ -1,0 +1,4 @@
+{
+  "APP_ENV": "production",
+  "GATEWAY_URL": "https://production.example.invalid"
+}
